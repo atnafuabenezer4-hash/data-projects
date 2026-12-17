@@ -1,0 +1,63 @@
+----------------- CREATE GOLD TYPE ON customer ---------------------------
+
+CREATE VIEW gold.dim_customers AS
+SELECT
+ROW_NUMBER () OVER (ORDER BY cst_id) AS customer_key,
+ci.cst_id AS customer_id,
+ci.cst_key AS customer_number,
+ci.cst_firstname AS firstname,
+ci.cst_lastname AS lastname,
+lo.CNTRY AS country,
+ci.cst_martial_status AS martialstatus,
+CASE WHEN ci.cst_gender != 'n/a' then ci.cst_gender
+      ELSE COALESCE(ca.GEN,'n/a')
+      END  AS gender, 
+ca.BDATE AS birthdate,
+ci.cst_create_date AS DATE
+FROM silver.crm_cust_info ci
+LEFT JOIN silver.erp_CUST_AZ12 ca
+ON ci.cst_key = ca.CID
+LEFT JOIN silver.erp_LOC_A101 lo
+ON ci.cst_key = lo.CIC
+
+
+
+------------------------------- CREATE gold on the product part ---------------------------------------------------------------
+IF OBJECT_ID('gold.gold_products','V') IS NOT NULL 
+DROP VIEW  gold.gold_products
+Go
+CREATE VIEW gold.gold_products AS
+SELECT
+ROW_NUMBER() OVER (ORDER BY pt.prd_start_dt,pt.prd_key) AS ProductKey,
+pt.prdt_id AS productID,
+pt.prd_key AS productNumber,
+pt.prd_nm AS productName,
+pt.cat_id AS categoryID,
+pl.CAT AS category,
+pl.SUBCAT AS Subcategory,
+pt.prd_cost AS productcost,
+pt.prd_line AS productline,
+pt.prd_start_dt AS startDate,
+pl.MAINTENANCE AS maintenance
+FROM silver.crm_prdt_info pt
+LEFT JOIN silver.erp_PX_CAT_G1V2 pl
+ON pt.cat_id = pl.ID
+WHERE prd_end_dt IS NULL
+
+----------------------- Gold dimensions for Fact sales -------------------------------
+CREATE VIEW gold.fact_sales AS
+SELECT
+sd.sls_ord_num AS order_number,
+gu.ProductKey AS productkey,
+cu.customer_key AS customerkey,
+sd.sls_order_dt AS OrderDate,
+sd.sls_ship_dt AS shipDate,
+sd.sls_due_dt AS dueDate,
+sd.sls_quantity AS quantity,
+sd.sls_sales AS sales,
+sd.sls_price AS price
+FROM silver.crm_salesdetails_info sd
+LEFT JOIN gold_products gu
+ON sd.sls_prd_key = gu.productNumber
+LEFT JOIN gold.dim_customers cu
+ON sd.sls_cust_id = cu.customer_id
